@@ -1,8 +1,10 @@
 # ROBO-CORE SBR
 
+THE proper display of this project will be uploaded on my LINKEDIN. To see the working please visit my page
+
+
 A two-wheeled **self-balancing robot** built on an ESP32. It balances on its own from power-on, keeps animated eyes blinking on an OLED, and can be driven forward, backward, left and right from a phone over its own Wi-Fi network.
 
-> **Status: untested on hardware.** The firmware has been written and reviewed but not yet run on a real robot. Expect to tune the PID gains and flip a few polarity settings on first run (see [First run](#first-run-checklist)).
 
 ## Features
 
