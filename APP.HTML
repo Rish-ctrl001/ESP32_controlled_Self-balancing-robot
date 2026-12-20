@@ -1,0 +1,124 @@
+<!doctype html><html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ROBO-CORE</title>
+<style>
+:root{--bg:#070b13;--card:#0d1626;--line:#12384a;--cy:#00e5ff;--tx:#e8faff;--mut:#7fa3b3;--ok:#3ddc84;--warn:#ffb74d;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,Arial,sans-serif;padding:14px;max-width:480px;margin:auto;-webkit-user-select:none;user-select:none}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+h1{margin:0;font-size:22px;color:var(--cy);letter-spacing:2px}
+#badge{font-size:13px;padding:5px 10px;border-radius:99px;border:1px solid var(--mut);color:var(--mut)}
+#badge.ok{color:var(--ok);border-color:var(--ok)}#badge.warn{color:var(--warn);border-color:var(--warn)}#badge.bad{color:var(--bad);border-color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+h3{margin:0 0 10px;font-size:13px;color:var(--mut);font-weight:600;letter-spacing:1px;text-transform:uppercase}
+#pad{position:relative;width:240px;height:240px;margin:6px auto;border-radius:50%;background:radial-gradient(circle,#10243a 0%,#0a1524 70%);border:2px solid var(--cy);touch-action:none}
+#pad::before,#pad::after{content:"";position:absolute;background:var(--line)}
+#pad::before{left:50%;top:12px;bottom:12px;width:1px}#pad::after{top:50%;left:12px;right:12px;height:1px}
+#knob{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:var(--cy);opacity:.9;box-shadow:0 0 18px #00e5ff88;pointer-events:none}
+.lbl{position:absolute;color:var(--mut);font-size:12px;pointer-events:none}
+.lbl.t{top:6px;left:50%;transform:translateX(-50%)}.lbl.b{bottom:6px;left:50%;transform:translateX(-50%)}
+.lbl.l{left:8px;top:50%;transform:translateY(-50%)}.lbl.r{right:8px;top:50%;transform:translateY(-50%)}
+.hint{text-align:center;color:var(--mut);font-size:12px;margin-top:6px}
+#eyes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#eyes button{background:#142b42;color:var(--cy);border:1px solid #00c8e8;border-radius:12px;padding:14px 4px;font-size:15px}
+#eyes button.on{background:var(--cy);color:#00131a}
+#eyes button:active{transform:scale(.97)}
+.row{display:flex;justify-content:space-between;color:var(--mut);font-size:14px}
+.row b{color:var(--tx)}
+#gauge{position:relative;height:10px;border-radius:6px;background:#0a1524;border:1px solid var(--line);margin:10px 0 4px}
+#gauge i{position:absolute;top:-4px;width:4px;height:16px;background:var(--cy);border-radius:2px;left:50%;transition:left .15s}
+#gauge u{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--mut)}
+a{color:var(--cy);font-size:14px}
+input{flex:1;background:#0a1524;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px;margin-right:8px;min-width:0}
+#save{background:#142b42;color:var(--cy);border:1px solid #00c8e8;border-radius:10px;padding:10px 16px;font-size:15px}
+</style></head><body>
+<header><h1>ROBO-CORE</h1><span id="badge">connecting&hellip;</span></header>
+
+<div class="card"><h3>Robot address</h3><div class="row"><input id="ip" inputmode="decimal" value="192.168.4.1"><button id="save">Set</button></div>
+<div class="hint">Join Wi-Fi <b>ROBOT-ESP32</b> first (password robot1234)</div></div>
+
+<div class="card"><h3>Drive</h3>
+<div id="pad"><div id="knob"></div>
+<span class="lbl t">FWD</span><span class="lbl b">BACK</span><span class="lbl l">LEFT</span><span class="lbl r">RIGHT</span></div>
+<div class="hint">Hold &amp; drag. Let go to stop. The robot balances on its own.</div>
+</div>
+
+<div class="card"><h3>Eyes</h3>
+<div id="eyes">
+<button data-v="happy" class="on">Happy</button>
+<button data-v="angry">Angry</button>
+<button data-v="sad">Sad</button>
+<button data-v="love">Love</button>
+<button data-v="sleep">Sleep</button>
+<button data-v="blink">Blink</button>
+</div></div>
+
+<div class="card"><h3>Status</h3>
+<div class="row"><span>Tilt</span><b id="ang">--</b></div>
+<div id="gauge"><u></u><i id="mark"></i></div>
+<div class="row"><span>Range &plusmn;30&deg;</span><a id="tuneLink" href="#" target="_blank">Tuning</a></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let ip='192.168.4.1';
+try{ip=localStorage.getItem('ip')||ip;}catch(e){}
+let BASE='http://'+ip;
+$('ip').value=ip; $('tuneLink').href=BASE+'/tune';
+$('save').onclick=()=>{
+  ip=$('ip').value.trim()||ip; BASE='http://'+ip;
+  try{localStorage.setItem('ip',ip);}catch(e){}
+  $('tuneLink').href=BASE+'/tune'; poll();
+};
+const pad=$('pad'),knob=$('knob');
+let active=false,jx=0,jy=0,timer=null,busy=false;
+
+function send(){
+  if(busy)return; busy=true;
+  fetch(BASE+'/api/move?x='+jx+'&y='+jy,{mode:'no-cors'}).catch(()=>{}).finally(()=>{busy=false;});
+}
+function dz(v){return Math.abs(v)<0.12?0:+v.toFixed(2);}
+function moveKnob(e){
+  const r=pad.getBoundingClientRect(),R=r.width/2,max=R-knob.offsetWidth/2;
+  let dx=e.clientX-(r.left+R),dy=e.clientY-(r.top+R);
+  const d=Math.hypot(dx,dy); if(d>max){dx*=max/d;dy*=max/d;}
+  knob.style.transform='translate('+dx+'px,'+dy+'px)';
+  jx=dz(dx/max); jy=dz(-dy/max);
+}
+function end(){
+  if(!active)return; active=false;
+  clearInterval(timer); timer=null; jx=0; jy=0;
+  knob.style.transform='translate(0,0)';
+  busy=false; send();
+}
+pad.addEventListener('pointerdown',e=>{
+  active=true; pad.setPointerCapture(e.pointerId); moveKnob(e); send();
+  clearInterval(timer); timer=setInterval(send,100);
+});
+pad.addEventListener('pointermove',e=>{if(active)moveKnob(e);});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>pad.addEventListener(ev,end));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)end();});
+
+document.querySelectorAll('#eyes button').forEach(b=>b.addEventListener('click',()=>{
+  fetch(BASE+'/api/mode?v='+b.dataset.v,{mode:'no-cors'}).catch(()=>{});
+  if(b.dataset.v!=='blink'){
+    document.querySelectorAll('#eyes button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+  }
+}));
+
+function poll(){
+  fetch(BASE+'/api/status').then(r=>r.json()).then(j=>{
+    const bd=$('badge');
+    bd.textContent=j.state;
+    bd.className=j.state==='balancing'?'ok':(j.state==='IMU fault'?'bad':'warn');
+    $('ang').textContent=j.angle.toFixed(1)+'\u00b0';
+    const p=Math.max(-30,Math.min(30,j.angle));
+    $('mark').style.left=(50+p/30*48)+'%';
+  }).catch(()=>{
+    const bd=$('badge'); bd.textContent='not connected'; bd.className='bad';
+  });
+}
+setInterval(poll,1000); poll();
+</script></body></html>
